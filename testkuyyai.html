@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>逐词译 · English–Chinese Article Annotator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:ital@0;1&family=Ma+Shan+Zheng&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper: #EAF0E9;
+    --paper-line: #C3D6C6;
+    --ink: #232622;
+    --ink-soft: #4B5147;
+    --ink-faint: #97A093;
+    --pencil-blue: #33507E;
+    --card-bg: #F4F7F1;
+    --card-edge: #D3DED0;
+    --seal-red: #A6321F;
+    --seal-red-dark: #7E2416;
+    --paper-shadow: 0 1px 0 rgba(35,38,34,0.06);
+    /* rainbow alignment palette, sampled from a teacher's marked-up passage */
+    --c1: #E619B0;
+    --c2: #8A1FD9;
+    --c3: #1450E0;
+    --c4: #3C7A1E;
+  }
+
+  *{ box-sizing: border-box; }
+
+  html,body{ margin:0; padding:0; background: var(--paper); color: var(--ink); min-height:100vh; }
+
+  body{
+    font-family: 'Source Serif 4', Georgia, serif;
+    background-image: linear-gradient(var(--paper-line) 1px, transparent 1px);
+    background-size: 100% 34px;
+    background-position: 0 92px;
+  }
+
+  .page{ max-width: 800px; margin:0 auto; padding: 40px 24px 90px; position:relative; }
+
+  .page::before{
+    content:""; position:absolute; top:0; bottom:0; left:56px; width:1px;
+    background: rgba(178,58,46,0.28); pointer-events:none;
+  }
+  @media (max-width:640px){ .page::before{ display:none; } }
+
+  header{ display:flex; align-items:center; gap:18px; margin-bottom:30px; padding-left:44px; }
+  @media (max-width:640px){ header{ padding-left:0; } }
+
+  .stamp-mark{
+    flex:0 0 auto; width:58px; height:58px; border-radius:50%;
+    background: radial-gradient(circle at 35% 30%, var(--seal-red), var(--seal-red-dark));
+    display:flex; align-items:center; justify-content:center;
+    box-shadow: 0 2px 5px rgba(122,36,22,0.35), inset 0 0 0 2px rgba(255,255,255,0.15);
+    transform: rotate(-6deg);
+  }
+  .stamp-mark span{ font-family:'Ma Shan Zheng', cursive; color:#F6E9DE; font-size:30px; line-height:1; transform:translateY(1px); }
+
+  h1{ font-family:'Noto Serif SC', serif; font-size:26px; font-weight:700; margin:0; letter-spacing:0.02em; }
+  h1 .sub{ display:block; font-family:'Source Serif 4', serif; font-style:italic; font-weight:400; font-size:13.5px; color:var(--ink-soft); margin-top:3px; }
+
+  .input-card{
+    background: var(--card-bg); border:1px solid var(--card-edge); border-radius:3px;
+    padding: 20px 20px 16px; margin-left:44px; box-shadow: var(--paper-shadow);
+  }
+  @media (max-width:640px){ .input-card{ margin-left:0; } }
+
+  .input-card label{
+    display:block; font-size:11.5px; text-transform:uppercase; letter-spacing:0.12em;
+    color: var(--ink-soft); margin-bottom:8px;
+  }
+
+  textarea{
+    width:100%; min-height:130px; resize:vertical; border:none;
+    background: repeating-linear-gradient(var(--card-bg) 0px, var(--card-bg) 27px, #DCE6D9 28px, var(--card-bg) 29px);
+    font-family:'Source Serif 4', Georgia, serif; font-size:17px; line-height:28px;
+    color: var(--ink); padding:2px 4px 0; outline:none;
+  }
+  textarea:focus-visible{ box-shadow: 0 0 0 2px var(--pencil-blue); border-radius:2px; }
+  textarea::placeholder{ color:#9AA598; font-style:italic; }
+
+  .controls{ display:flex; align-items:center; gap:14px; margin-top:14px; flex-wrap:wrap; }
+
+  .add-btn{
+    appearance:none; cursor:pointer; border:none;
+    display:flex; align-items:center; gap:10px;
+    background: radial-gradient(circle at 30% 25%, var(--seal-red), var(--seal-red-dark));
+    color:#F6E9DE; font-family:'Source Serif 4', serif; font-size:14.5px; font-weight:600;
+    padding: 11px 20px 11px 16px; border-radius:24px;
+    box-shadow: 0 3px 8px rgba(122,36,22,0.4), inset 0 0 0 2px rgba(255,255,255,0.16);
+    transition: transform 0.15s ease;
+  }
+  .add-btn .glyph{ font-family:'Ma Shan Zheng', cursive; font-size:19px; line-height:1; }
+  .add-btn:hover{ transform: translateY(-1px); }
+  .add-btn:active{ transform: scale(0.96); }
+  .add-btn:disabled{ cursor:progress; opacity:0.8; }
+  .add-btn:focus-visible{ outline:2px solid var(--pencil-blue); outline-offset:3px; }
+
+  #status{ font-size:13.5px; color:var(--ink-soft); font-style:italic; }
+
+  .hint{
+    margin-top:12px; padding-left:44px; font-size:12.5px; color:var(--ink-soft); font-style:italic;
+  }
+  @media (max-width:640px){ .hint{ padding-left:0; } }
+
+  #results{ margin-top:32px; padding-left:44px; display:flex; flex-direction:column; gap:20px; }
+  @media (max-width:640px){ #results{ padding-left:0; } }
+
+  .empty-note{
+    font-size:14px; color: var(--ink-faint); font-style:italic; padding: 4px 2px;
+  }
+
+  .article{
+    background: var(--card-bg); border:1px solid var(--card-edge); border-radius:3px;
+    padding: 16px 20px 18px; box-shadow: var(--paper-shadow);
+    opacity:0; transform: translateY(6px); animation: rise 0.45s ease forwards;
+  }
+  @media (prefers-reduced-motion: reduce){ .article{ opacity:1; transform:none; animation:none; } }
+  @keyframes rise{ to{ opacity:1; transform:none; } }
+
+  .article-head{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px dashed var(--card-edge);
+  }
+
+  .toggle-wrap{ display:flex; align-items:center; gap:8px; }
+  .toggle-label{ font-size:11.5px; color:var(--ink-soft); letter-spacing:0.04em; }
+
+  .toggle{
+    appearance:none; cursor:pointer; border:none; width:38px; height:22px; border-radius:12px;
+    background: #C7D2C3; position:relative; flex:0 0 auto; transition: background 0.2s ease;
+  }
+  .toggle::after{
+    content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%;
+    background:#fff; box-shadow:0 1px 2px rgba(0,0,0,0.25); transition: transform 0.2s ease;
+  }
+  .toggle[aria-pressed="true"]{ background: var(--seal-red); }
+  .toggle[aria-pressed="true"]::after{ transform: translateX(16px); }
+  .toggle:focus-visible{ outline:2px solid var(--pencil-blue); outline-offset:2px; }
+
+  .delete-btn{
+    appearance:none; border:none; background:none; cursor:pointer;
+    color: var(--ink-faint); font-size:18px; line-height:1; padding:2px 6px;
+    font-family: 'Source Serif 4', serif;
+  }
+  .delete-btn:hover{ color: var(--seal-red-dark); }
+  .delete-btn:focus-visible{ outline:2px solid var(--pencil-blue); outline-offset:2px; }
+
+  .sentence{ padding: 8px 0; }
+  .sentence + .sentence{ border-top: 1px solid var(--card-edge); }
+
+  .row{ display:grid; grid-template-columns:40px 1fr; column-gap:12px; align-items:baseline; padding:2px 0; }
+  .row .tag{ font-size:10px; text-transform:uppercase; letter-spacing:0.1em; color:var(--ink-faint); text-align:right; }
+  .row.en .line{ font-size:17px; }
+  .row.zh .line{ font-family:'Noto Serif SC', serif; font-size:18.5px; letter-spacing:0.02em; line-height:1.9; }
+  .row.ipa .line{ font-family:'JetBrains Mono', monospace; font-style:italic; font-size:13px; line-height:1.8; }
+  .row.zh .tag{ color: var(--seal-red); }
+
+  .row.zh, .row.ipa{ overflow:hidden; max-height:200px; transition: max-height 0.25s ease, opacity 0.2s ease, margin 0.2s ease; opacity:1; }
+  .article.collapsed .row.zh, .article.collapsed .row.ipa{ max-height:0; opacity:0; padding:0; margin:0; }
+  @media (prefers-reduced-motion: reduce){ .row.zh, .row.ipa{ transition:none; } }
+
+  .chunk{ white-space: nowrap; display:inline-block; }
+  .chunk-space{ display:inline-block; width:0.32em; }
+
+  .error-note{ color: var(--seal-red-dark); font-size:14px; font-style:italic; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="stamp-mark"><span>译</span></div>
+    <h1>逐词译
+      <span class="sub">Add an article, get a word-aligned English–Chinese gloss</span>
+    </h1>
+  </header>
+
+  <section class="input-card">
+    <label for="input">English article</label>
+    <textarea id="input" placeholder="Paste a paragraph or a few sentences of English here…">Hiding behind the loose dusty curtain, a teenager packed up his overcoat into the suitcase.</textarea>
+    <div class="controls">
+      <button id="addBtn" class="add-btn">
+        <span class="glyph">誊</span> Add article
+      </button>
+      <span id="status"></span>
+    </div>
+  </section>
+
+  <p class="hint">Each word or phrase is highlighted the same color across the English, 中文, and IPA lines so you can trace the alignment at a glance. Use the switch on each article to hide the translation and reading for practice. Best with a short paragraph (a few sentences) at a time.</p>
+
+  <section id="results">
+    <p class="empty-note" id="emptyNote">No articles yet — add one above to see the gloss.</p>
+  </section>
+</div>
+
+<script>
+const addBtn = document.getElementById('addBtn');
+const input = document.getElementById('input');
+const status = document.getElementById('status');
+const results = document.getElementById('results');
+const emptyNote = document.getElementById('emptyNote');
+
+const PALETTE = ['c1','c2','c3','c4'];
+
+const SYSTEM_PROMPT = `You are a meticulous bilingual annotator who produces interlinear English-to-Chinese glosses for language learners, word-aligned across three lines, in the exact style of a teacher's marked-up reading passage.
+
+Split the input into sentences (by . ! ? or newlines, ignoring empty lines). For EACH sentence, break it into an ordered array of ALIGNMENT CHUNKS. A chunk is normally a single English word, but keep a multi-word expression in ONE chunk when it translates as a single Chinese unit (e.g. a phrasal verb like "packed up" -> 收拾, or a fixed phrase). Do not merge simple articles or short function words into neighboring chunks — "a" and "the" are each their own chunk.
+
+For every chunk provide:
+- "en": the English text for just this chunk, exactly as written, with any trailing punctuation (comma/period) attached if it falls right after this chunk.
+- "zh": the Chinese translation for just this chunk. If English has a preposition/particle that wraps around a later chunk in Chinese (e.g. "behind" -> 在……后面, "into" -> 装进……里), put the wrapping Chinese phrase entirely in THIS chunk's "zh" (e.g. "在……后面"), and leave the "zh" of the wrapped-around chunk as normal (its own translation, e.g. "the" -> "那个"). If a chunk has no separate Chinese token of its own (fully absorbed into a neighboring chunk's translation), set "zh" to an empty string "".
+- "ipa": the IPA transcription of just this chunk's English word(s), using standard dictionary-style IPA with stress/syllable marks (ˈ and .), space-separated if the chunk has multiple words.
+
+Reference example (match this exact granularity and style):
+Sentence: "Hiding behind the loose dusty curtain, a teenager packed up his overcoat into the suitcase."
+Chunks:
+[
+ {"en":"Hiding","zh":"躲藏","ipa":"ˈhaɪ.dɪŋ"},
+ {"en":"behind","zh":"在……后面","ipa":"bɪˈhaɪnd"},
+ {"en":"the","zh":"那个","ipa":"ðə"},
+ {"en":"loose","zh":"松弛的","ipa":"luːs"},
+ {"en":"dusty","zh":"满是灰尘的","ipa":"ˈdʌs.ti"},
+ {"en":"curtain,","zh":"窗帘，","ipa":"ˈkɜː.tən"},
+ {"en":"a","zh":"一名","ipa":"ə"},
+ {"en":"teenager","zh":"青少年","ipa":"ˈtiːnˌeɪ.dʒər"},
+ {"en":"packed up","zh":"收拾","ipa":"pækt ʌp"},
+ {"en":"his","zh":"他的","ipa":"hɪz"},
+ {"en":"overcoat","zh":"大衣","ipa":"ˈoʊ.vɚ.koʊt"},
+ {"en":"into","zh":"装进……里","ipa":"ˈɪn.tuː"},
+ {"en":"the","zh":"","ipa":"ðə"},
+ {"en":"suitcase.","zh":"手提箱。","ipa":"ˈsuːt.keɪs"}
+]
+
+Respond with ONLY valid JSON, no markdown fences, no commentary, in exactly this shape:
+{"sentences":[{"chunks":[{"en":"...","zh":"...","ipa":"..."}]}]}`;
+
+function setLoading(isLoading){
+  addBtn.disabled = isLoading;
+  status.textContent = isLoading ? '誊录中…… adding your article' : '';
+}
+
+function escapeHtml(str){
+  return String(str).replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+
+function chunkSpans(chunks, field){
+  return chunks
+    .map((chunk, i) => {
+      const text = chunk[field];
+      if(!text) return '';
+      const color = 'var(--' + PALETTE[i % PALETTE.length] + ')';
+      return `<span class="chunk" style="color:${color}">${escapeHtml(text)}</span>`;
+    })
+    .filter(Boolean)
+    .join('<span class="chunk-space"> </span>');
+}
+
+function buildArticleCard(sentences, articleId){
+  const card = document.createElement('div');
+  card.className = 'article';
+  card.dataset.id = articleId;
+
+  const head = document.createElement('div');
+  head.className = 'article-head';
+  head.innerHTML = `
+    <div class="toggle-wrap">
+      <button class="toggle" type="button" aria-pressed="true" aria-label="Show translation and reading"></button>
+      <span class="toggle-label">译文 &amp; 读音 Translation &amp; reading</span>
+    </div>
+    <button class="delete-btn" type="button" aria-label="Remove this article">×</button>
+  `;
+  card.appendChild(head);
+
+  sentences.forEach(sentence => {
+    const chunks = (sentence.chunks || []).filter(c => c && c.en);
+    if(!chunks.length) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'sentence';
+    wrap.innerHTML = `
+      <div class="row en"><span class="tag">EN</span><span class="line">${chunkSpans(chunks, 'en')}</span></div>
+      <div class="row zh"><span class="tag">中</span><span class="line">${chunkSpans(chunks, 'zh')}</span></div>
+      <div class="row ipa"><span class="tag">IPA</span><span class="line">${chunkSpans(chunks, 'ipa')}</span></div>
+    `;
+    card.appendChild(wrap);
+  });
+
+  head.querySelector('.toggle').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    const pressed = btn.getAttribute('aria-pressed') === 'true';
+    btn.setAttribute('aria-pressed', String(!pressed));
+    btn.setAttribute('aria-label', pressed ? 'Show translation and reading' : 'Hide translation and reading');
+    card.classList.toggle('collapsed', pressed);
+  });
+
+  head.querySelector('.delete-btn').addEventListener('click', () => {
+    card.remove();
+    if(!results.querySelector('.article')){
+      emptyNote.style.display = '';
+    }
+  });
+
+  return card;
+}
+
+function renderError(message){
+  const card = document.createElement('div');
+  card.className = 'article';
+  card.innerHTML = `<p class="error-note">${escapeHtml(message)}</p>`;
+  results.insertBefore(card, results.firstChild);
+}
+
+let articleCounter = 0;
+
+async function addArticle(){
+  const text = input.value.trim();
+  if(!text){
+    status.textContent = 'Paste some English text first.';
+    return;
+  }
+  setLoading(true);
+  try{
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-6",
+        max_tokens: 1000,
+        system: SYSTEM_PROMPT,
+        messages: [
+          { role: "user", content: text }
+        ]
+      })
+    });
+
+    if(!response.ok){
+      throw new Error('Request failed with status ' + response.status);
+    }
+
+    const data = await response.json();
+    const textBlocks = (data.content || [])
+      .filter(item => item.type === 'text')
+      .map(item => item.text)
+      .join('\n');
+
+    const cleaned = textBlocks.replace(/```json|```/g, '').trim();
+    let parsed;
+    try{
+      parsed = JSON.parse(cleaned);
+    }catch(parseErr){
+      renderError('The gloss came back in an unexpected format (possibly too long). Try adding a shorter passage.');
+      setLoading(false);
+      return;
+    }
+
+    if(!parsed.sentences || !parsed.sentences.length){
+      renderError('No sentences were returned. Try rephrasing or shortening the article.');
+      setLoading(false);
+      return;
+    }
+
+    emptyNote.style.display = 'none';
+    articleCounter += 1;
+    const card = buildArticleCard(parsed.sentences, articleCounter);
+    results.insertBefore(card, results.firstChild);
+    input.value = '';
+    input.focus();
+  }catch(err){
+    renderError('Something went wrong reaching the translator: ' + err.message);
+  }finally{
+    setLoading(false);
+  }
+}
+
+addBtn.addEventListener('click', addArticle);
+input.addEventListener('keydown', (e) => {
+  if((e.metaKey || e.ctrlKey) && e.key === 'Enter'){
+    addArticle();
+  }
+});
+</script>
+</body>
+</html>
